@@ -53,9 +53,7 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-# The original URL still serves clients that used the first release.
-@app.post("/accounts", status_code=201, response_model=Account, include_in_schema=False)
-@app.post("/accounts/create", status_code=201, response_model=Account, tags=["wallet"])
+@app.post("/accounts", status_code=201, response_model=Account, tags=["wallet"])
 def create_account(request: Request) -> dict:
     trace: RequestTrace = request.state.trace
     with wallet.write_transaction(trace) as db:

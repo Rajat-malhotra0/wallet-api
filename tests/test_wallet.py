@@ -1,4 +1,5 @@
 import json
+import random
 from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 from threading import Barrier
@@ -18,7 +19,7 @@ def client():
 
 
 def account(client, initial=0):
-    response = client.post("/accounts/create")
+    response = client.post("/accounts")
     assert response.status_code == 201
     account_id = response.json()["id"]
     assert response.json()["balance_paise"] == 0
@@ -91,6 +92,34 @@ def test_concurrent_transfers_cannot_spend_the_same_balance(client):
     actual = [balance(client, source), *(balance(client, d) for d in destinations)]
     assert actual == [300, *(700 if r.status_code == 200 else 0 for r in responses)]
     assert sum(actual) == 1000
+
+
+def test_concurrent_transfers_in_both_directions_conserve_money(client):
+    accounts = [account(client, 1000) for _ in range(4)]
+    rng = random.Random(7)
+    # Random pairs put A→B and B→A in the same round, so lock order matters.
+    moves = [(*rng.sample(accounts, 2), rng.randint(1, 600)) for _ in range(160)]
+    rounds = Barrier(8, timeout=10)
+
+    def send(move):
+        rounds.wait()  # Release eight transfers at a time.
+        return transfer(client, *move)
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        responses = list(executor.map(send, moves))
+
+    # A deadlock would surface as a 503, and a lost update as a wrong balance.
+    assert {response.status_code for response in responses} <= {200, 409}
+    expected = dict.fromkeys(accounts, 1000)
+    for (source, destination, amount), response in zip(moves, responses, strict=True):
+        if response.status_code == 200:
+            expected[source] -= amount
+            expected[destination] += amount
+        else:
+            assert response.json()["detail"]["code"] == "insufficient_funds"
+    actual = {account_id: balance(client, account_id) for account_id in accounts}
+    assert actual == expected
+    assert sum(actual.values()) == 4000
 
 
 def test_concurrent_duplicate_deposits_credit_once_and_replay_original(client):

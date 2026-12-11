@@ -1,5 +1,5 @@
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import Any
 from uuid import UUID, uuid4
@@ -29,7 +29,7 @@ def connect() -> Connection:
 
 
 @contextmanager
-def write_transaction(trace: RequestTrace) -> Iterator[Connection]:
+def write_transaction(trace: RequestTrace) -> Generator[Connection]:
     db = connect()
     trace.mark("Database connected")
     try:

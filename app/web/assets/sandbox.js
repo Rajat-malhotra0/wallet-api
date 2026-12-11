@@ -118,7 +118,7 @@ async function createOrRead(wallet) {
     announce(wallet, `Balance read: ${rupees(wallet.balance)}.`, "success");
     return;
   }
-  const account = await request("/accounts/create", { method: "POST" });
+  const account = await request("/accounts", { method: "POST" });
   wallet.id = account.id;
   wallet.balance = account.balance_paise;
   rememberAccounts();

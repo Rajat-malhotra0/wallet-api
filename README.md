@@ -6,7 +6,7 @@
 
 The `app/` package contains routes, request and response schemas, wallet operations, and logging. The SQL schema is in `db/`, and the integration tests are in `tests/`.
 
-Create two accounts, deposit `1000` paise into the first, then transfer `700` to the second. Read both balances (300 and 700). A further transfer of 700 is refused with `409 insufficient_funds`. The concurrency test races two transfers against one funded account and checks the total.
+Create two accounts (`POST /accounts`), deposit `1000` paise into the first (`POST /accounts/{id}/deposits`), then transfer `700` to the second (`POST /transfers`). Read both balances (`GET /accounts/{id}/balance`): 300 and 700. A further transfer of 700 is refused with `409 insufficient_funds`. Two concurrency tests check that no money appears or disappears: one races two transfers against one funded account, and the other sends 160 random transfers in both directions between four accounts, eight at a time, then checks every final balance.
 
 Postgres locks both account rows in ID order and commits both balance changes together. Data lives in a named volume. For deposits and transfers, send a fresh UUID in the optional `Idempotency-Key` header. A successful retry replays the original response, a different request with the same key returns `409`, and a refused write leaves the key available.
 
