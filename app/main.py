@@ -5,10 +5,10 @@ from fastapi import FastAPI, Header, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel, ConfigDict, Field
 
-import wallet
-from observability import error_response, log_request
+from app import wallet
+from app.observability import error_response, log_request
+from app.schemas import Account, DepositRequest, TransferRequest, TransferResult
 
 app = FastAPI(
     title="Wallet API",
@@ -28,29 +28,6 @@ async def wallet_error(request: Request, error: wallet.WalletError) -> JSONRespo
 async def validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
     request.state.error_code = "validation_error"
     return await request_validation_exception_handler(request, error)
-
-
-class DepositRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    amount_paise: Annotated[int, Field(strict=True, gt=0, le=wallet.MAX_PAISE, examples=[1000])]
-
-
-class TransferRequest(DepositRequest):
-    from_account_id: UUID
-    to_account_id: UUID
-
-
-class Account(BaseModel):
-    id: UUID
-    balance_paise: int
-
-
-class TransferResult(BaseModel):
-    from_account_id: UUID
-    to_account_id: UUID
-    amount_paise: int
-    from_balance_paise: int
-    to_balance_paise: int
 
 
 IdempotencyKey = Annotated[
