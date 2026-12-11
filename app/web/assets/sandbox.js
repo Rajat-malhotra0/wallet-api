@@ -130,13 +130,20 @@ async function deposit(wallet, input) {
   const key = wallet.pendingDeposit?.amount === amount
     ? wallet.pendingDeposit.key
     : crypto.randomUUID();
-  // Reuse the deposit key if a failed connection leaves the outcome unknown.
+  // Keep the key until the server answers, so a retry after a lost connection cannot pay twice.
   wallet.pendingDeposit = { amount, key };
-  const balance = await request(`/accounts/${wallet.id}/deposits`, {
-    method: "POST",
-    body: { amount_paise: amount },
-    key,
-  });
+  let balance;
+  try {
+    balance = await request(`/accounts/${wallet.id}/deposits`, {
+      method: "POST",
+      body: { amount_paise: amount },
+      key,
+    });
+  } catch (error) {
+    // A 4xx is a final answer saved with the key; a new attempt needs a new key.
+    if (error.status < 500) wallet.pendingDeposit = null;
+    throw error;
+  }
   wallet.pendingDeposit = null;
   wallet.balance = balance.balance_paise;
   announce(wallet, `${rupees(amount)} added to the account.`, "success");

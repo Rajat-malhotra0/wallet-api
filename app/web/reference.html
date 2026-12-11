@@ -117,7 +117,7 @@
 
         <article id="retries" class="panel endpoint" aria-labelledby="retries-title">
           <h2 id="retries-title">Retries and errors</h2>
-          <p>Send an <code>Idempotency-Key</code> header on a deposit or transfer. Use the same key and inputs to replay a successful response. A refused write leaves its key available for a retry.</p>
+          <p>Send an <code>Idempotency-Key</code> header on a deposit or transfer. Retries with the same key and inputs get the first answer again, including a refusal, so a retry never moves money twice. Use a new key for a new attempt. A key is freed only when the server fails before answering.</p>
           <dl class="status-list">
             <div><dt>404</dt><dd>The account is missing.</dd></div>
             <div><dt>409</dt><dd>Insufficient funds, a balance limit, or a key previously used for a different request.</dd></div>

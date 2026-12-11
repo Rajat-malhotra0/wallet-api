@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app import wallet
 from app.main import app
 from app.observability import logger
 
@@ -149,17 +150,43 @@ def test_concurrent_duplicate_deposits_credit_once_and_replay_original(client):
     assert balance(client, account_id) == 800
 
 
-def test_a_refused_transfer_does_not_reserve_the_key(client):
+def test_a_refused_transfer_keeps_its_answer_for_the_same_key(client):
     source, destination = account(client), account(client)
     headers = {"Idempotency-Key": str(uuid4())}
 
-    assert transfer(client, source, destination, 700, headers=headers).status_code == 409
+    refused = transfer(client, source, destination, 700, headers=headers)
+    assert refused.status_code == 409
     assert (
         client.post(f"/accounts/{source}/deposits", json={"amount_paise": 700}).status_code == 200
     )
-    assert transfer(client, source, destination, 700, headers=headers).status_code == 200
-    assert transfer(client, source, destination, 700, headers=headers).status_code == 200
+    # A late retry of the refused request must not turn into a payment after a top-up.
+    retry = transfer(client, source, destination, 700, headers=headers)
+    assert (retry.status_code, retry.json()) == (409, refused.json())
+    assert (balance(client, source), balance(client, destination)) == (700, 0)
+
+    new_key = {"Idempotency-Key": str(uuid4())}
+    new_attempt = transfer(client, source, destination, 700, headers=new_key)
+    assert new_attempt.status_code == 200
     assert (balance(client, source), balance(client, destination)) == (0, 700)
+
+
+def test_a_crash_rolls_back_the_money_and_frees_the_key(client, monkeypatch):
+    source, destination = account(client, 1000), account(client)
+    headers = {"Idempotency-Key": str(uuid4())}
+    real_transfer = wallet.transfer
+
+    def crash_after_writing(*args):
+        real_transfer(*args)
+        raise RuntimeError("Simulated crash after the balance update")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(wallet, "transfer", crash_after_writing)
+        assert transfer(client, source, destination, 700, headers=headers).status_code == 500
+    assert (balance(client, source), balance(client, destination)) == (1000, 0)
+
+    assert transfer(client, source, destination, 700, headers=headers).status_code == 200
+    assert transfer(client, source, destination, 700, headers=headers).status_code == 200
+    assert (balance(client, source), balance(client, destination)) == (300, 700)
 
 
 def test_opt_in_trace_reports_locks_and_distinguishes_commit_rollback_and_replay(client):

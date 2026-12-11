@@ -7,5 +7,9 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS idempotency_requests (
     key VARCHAR(128) PRIMARY KEY,
     command JSONB NOT NULL,
+    status_code SMALLINT NOT NULL DEFAULT 200,
     response JSONB
 );
+
+-- Upgrades a database created before refusals were saved; its saved responses are all successes.
+ALTER TABLE idempotency_requests ADD COLUMN IF NOT EXISTS status_code SMALLINT NOT NULL DEFAULT 200;

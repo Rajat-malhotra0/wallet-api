@@ -41,14 +41,24 @@ IdempotencyKey = Annotated[
         min_length=1,
         max_length=128,
         pattern=r"^[!-~]+$",
-        description="Optional unique key for safely retrying a successful write. Use a UUID.",
+        description="Optional unique key per operation. Retries with it get the first answer.",
     ),
 ]
 
 
+def respond(
+    request: Request, key: str | None, outcome: tuple[dict | wallet.WalletError, bool]
+) -> dict:
+    result, replayed = outcome
+    request.state.idempotency_replayed = replayed if key is not None else None
+    if isinstance(result, wallet.WalletError):
+        raise result  # Raised after commit, so the saved refusal outlives this request.
+    return result
+
+
 @app.get("/healthz", tags=["service"])
 def health() -> dict:
-    with wallet.connect() as db:
+    with wallet.connection() as db:
         db.execute("SELECT 1 FROM accounts LIMIT 1")
     return {"status": "ok"}
 
@@ -65,8 +75,8 @@ def create_account(request: Request) -> dict:
 @app.get("/accounts/{account_id}/balance", response_model=Account, tags=["wallet"])
 def read_balance(account_id: UUID, request: Request) -> dict:
     trace: RequestTrace = request.state.trace
-    with wallet.connect() as db:
-        trace.mark("Database connected")
+    with wallet.connection() as db:
+        trace.mark("Database connection ready")
         result = wallet.read_balance(db, account_id)
         trace.mark("Balance read")
     return result
@@ -78,15 +88,14 @@ def deposit(
 ) -> dict:
     trace: RequestTrace = request.state.trace
     with wallet.write_transaction(trace) as db:
-        result, replayed = wallet.apply_once(
+        outcome = wallet.apply_once(
             db,
             idempotency_key,
             {"operation": "deposit", "account_id": str(account_id), **body.model_dump()},
             lambda: wallet.deposit(db, account_id, body.amount_paise, trace),
             trace,
         )
-    request.state.idempotency_replayed = replayed if idempotency_key is not None else None
-    return result
+    return respond(request, idempotency_key, outcome)
 
 
 @app.post("/transfers", response_model=TransferResult, tags=["wallet"])
@@ -95,7 +104,7 @@ def transfer(
 ) -> dict:
     trace: RequestTrace = request.state.trace
     with wallet.write_transaction(trace) as db:
-        result, replayed = wallet.apply_once(
+        outcome = wallet.apply_once(
             db,
             idempotency_key,
             {"operation": "transfer", **body.model_dump(mode="json")},
@@ -104,5 +113,4 @@ def transfer(
             ),
             trace,
         )
-    request.state.idempotency_replayed = replayed if idempotency_key is not None else None
-    return result
+    return respond(request, idempotency_key, outcome)

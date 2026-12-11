@@ -1,12 +1,14 @@
+import atexit
 import os
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from threading import Lock
 from typing import Any
 from uuid import UUID, uuid4
 
-import psycopg
 from psycopg import Connection, IsolationLevel
 from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
 
 from app.tracing import RequestTrace
 
@@ -20,23 +22,56 @@ class WalletError(Exception):
         self.status = status
         self.code = code
 
+    def record(self) -> dict[str, str]:
+        return {"code": self.code, "message": str(self)}
 
-def connect() -> Connection:
+
+_pool: ConnectionPool | None = None
+_pool_lock = Lock()
+
+
+def _configure(db: Connection) -> None:
     # A waiting idempotent retry needs a fresh snapshot when it reads the stored result.
-    db = psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5)
     db.isolation_level = IsolationLevel.READ_COMMITTED
-    return db
+
+
+def _shared_pool() -> ConnectionPool:
+    # Opened on first use, so importing the app does not need a database.
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            _pool = ConnectionPool(
+                os.environ["DATABASE_URL"],
+                min_size=1,
+                max_size=10,
+                timeout=5,
+                # DATABASE_URL may be a PgBouncer pool, which need not keep prepared statements.
+                kwargs={"connect_timeout": 5, "prepare_threshold": None},
+                configure=_configure,
+                # Replace a connection that died while idle, for example after a database restart.
+                check=ConnectionPool.check_connection,
+                open=True,
+            )
+            # Close before interpreter shutdown, or exit stalls waiting for the pool's threads.
+            atexit.register(_pool.close)
+    return _pool
+
+
+@contextmanager
+def connection() -> Generator[Connection]:
+    # Commits on success, rolls back on error, then returns the connection to the pool.
+    with _shared_pool().connection() as db:
+        yield db
 
 
 @contextmanager
 def write_transaction(trace: RequestTrace) -> Generator[Connection]:
-    db = connect()
-    trace.mark("Database connected")
     try:
-        with db:
+        with connection() as db:
+            trace.mark("Database connection ready")
             yield db
     except WalletError:
-        # The connection context finishes the rollback before we record it.
+        # The pool finishes the rollback before we record it.
         trace.mark("Transaction rolled back")
         raise
     trace.mark("Transaction committed")
@@ -123,11 +158,12 @@ def apply_once(
     command: dict[str, Any],
     write: Callable[[], dict],
     trace: RequestTrace,
-) -> tuple[dict, bool]:
+) -> tuple[dict | WalletError, bool]:
+    # A key keeps its first answer, refusals included. The caller raises a refusal after commit.
     if key is None:
         return write(), False
 
-    # A concurrent retry waits on the unique key. A failure rolls back its claim.
+    # A concurrent retry waits on the unique key. A crash rolls back the claim and frees the key.
     trace.mark("Checking idempotency key")
     claimed = db.execute(
         """
@@ -137,21 +173,29 @@ def apply_once(
         (key, Jsonb(command)),
     ).fetchone()
     if claimed is None:
-        saved_command, saved_response = db.execute(
-            "SELECT command, response FROM idempotency_requests WHERE key = %s", (key,)
+        saved_command, status, saved = db.execute(
+            "SELECT command, status_code, response FROM idempotency_requests WHERE key = %s",
+            (key,),
         ).fetchone()
         if saved_command != command:
             raise WalletError(
                 409, "idempotency_conflict", "Key already used for a different request."
             )
         trace.mark("Replayed original response from idempotency record")
-        return saved_response, True
+        return (saved if status == 200 else WalletError(status, **saved)), True
 
     trace.mark("Idempotency key reserved")
-    response = write()
+    outcome: dict | WalletError
+    try:
+        # The savepoint undoes any partial write from a refusal but keeps the claimed key.
+        with db.transaction():
+            outcome = write()
+        status, saved = 200, outcome
+    except WalletError as refusal:
+        outcome, status, saved = refusal, refusal.status, refusal.record()
     db.execute(
-        "UPDATE idempotency_requests SET response = %s WHERE key = %s",
-        (Jsonb(response), key),
+        "UPDATE idempotency_requests SET status_code = %s, response = %s WHERE key = %s",
+        (status, Jsonb(saved), key),
     )
     trace.mark("Saved response for future retries")
-    return response, False
+    return outcome, False
