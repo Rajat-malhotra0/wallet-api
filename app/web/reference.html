@@ -42,6 +42,7 @@
           <a href="#balance">Read balance</a>
           <h2>Behavior</h2>
           <a href="#retries">Retries and errors</a>
+          <a href="#tracing">Request tracing</a>
           <a href="/openapi.json">OpenAPI JSON <span aria-hidden="true">↗</span></a>
         </nav>
       </aside>
@@ -123,6 +124,12 @@
             <div><dt>422</dt><dd>Invalid input or a transfer to the same account.</dd></div>
           </dl>
           <p>Use the <code>X-Request-ID</code> response header to trace a request.</p>
+        </article>
+
+        <article id="tracing" class="panel endpoint" aria-labelledby="trace-title">
+          <h2 id="trace-title">Request tracing</h2>
+          <p>Send <code>X-Wallet-Trace: 1</code> to include a server timeline in the <code>X-Wallet-Trace</code> response header. Expand a call in the sandbox to see the elapsed time for each step.</p>
+          <p>A transfer reports when the API asks PostgreSQL for account locks and when the lock query returns. PostgreSQL releases the locks at commit or rollback.</p>
         </article>
       </div>
     </div>

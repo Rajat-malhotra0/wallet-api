@@ -101,16 +101,36 @@ input:disabled { background: var(--disabled); border-color: var(--rule); color: 
 .wallet-note[data-tone="success"] { color: var(--okay); }
 .wallet-note[data-tone="error"] { color: var(--warn); font-weight: 700; }
 
-.activity-strip { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; border-top: 2px solid var(--line); padding: 10px 0 0; }
-.activity-strip h2 { font: 800 .77rem/1.5 var(--mono); text-transform: uppercase; }
+.activity-strip { display: grid; grid-template-columns: 105px minmax(0, 1fr); gap: 12px; border-top: 2px solid var(--line); padding: 10px 0 0; }
+.activity-strip h2 { font: 800 .77rem/1.5 var(--mono); text-transform: uppercase; padding-top: 5px; }
 .activity-empty { color: var(--muted); font-size: .84rem; }
-.activity-list { list-style: none; padding: 0; max-height: 132px; overflow-y: auto; }
-.activity-entry { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--rule); }
-.activity-entry:first-child { padding-top: 0; border-top: 0; }
-.activity-entry strong { font-size: .82rem; }
-.activity-entry p { font-size: .79rem; color: var(--muted); overflow-wrap: anywhere; }
-.activity-meta { align-self: start; color: var(--okay); border: 1px solid currentColor; padding: 1px 4px; font: .68rem/1.35 var(--mono); white-space: nowrap; }
+.activity-list { list-style: none; padding: 0; display: grid; gap: 5px; min-width: 0; }
+.activity-list:empty { display: none; }
+.api-call { background: var(--surface); border: 1px solid var(--line); min-width: 0; }
+.call-summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 6px 9px; list-style: none; cursor: pointer; }
+.call-summary::-webkit-details-marker { display: none; }
+.call-summary:hover { background: var(--well); }
+.call-summary::after { content: "+" / ""; width: 18px; text-align: center; color: var(--ink); font: 800 .96rem/1 var(--mono); }
+.api-call[open] .call-summary::after { content: "−" / ""; }
+.call-method { font: 800 .68rem/1.35 var(--mono); background: var(--lavender); color: var(--solid-ink); border: 1px solid var(--solid-ink); min-width: 34px; text-align: center; padding: 1px 4px; }
+.call-path { font-size: .76rem; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.activity-meta { color: var(--muted); border: 1px solid currentColor; padding: 1px 4px; font: .68rem/1.35 var(--mono); white-space: nowrap; }
+.activity-entry[data-tone="success"] .activity-meta { color: var(--okay); }
 .activity-entry[data-tone="error"] .activity-meta { color: var(--warn); }
+.call-inspector { padding: 11px 12px; border-top: 1px solid var(--line); display: grid; gap: 11px; }
+.call-inspector p { font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
+.call-full-path { font-weight: 700; }
+.call-full-path code { color: var(--ink); }
+.call-metadata { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; margin: 0; font: .72rem/1.4 var(--mono); }
+.call-metadata dt { color: var(--muted); }
+.call-metadata dd { overflow-wrap: anywhere; }
+.call-inspector h3 { margin: 0 0 4px; font: 800 .73rem/1.35 var(--mono); text-transform: uppercase; }
+.trace-steps { list-style: none; padding: 0; margin-top: 6px; }
+.trace-steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; padding-block: 4px; border-top: 1px solid var(--rule); font-size: .79rem; }
+.trace-time { color: var(--muted); font: .71rem/1.5 var(--mono); white-space: nowrap; }
+.call-payloads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.call-payload { min-width: 0; }
+.call-payload pre { margin: 0; padding: 7px; background: var(--well); border: 1px solid var(--rule); font: .72rem/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .reference-layout { display: grid; grid-template-columns: 178px minmax(0, 1fr); gap: 22px; align-items: start; }
 .reference-sidebar { position: sticky; top: 18px; }
@@ -149,7 +169,8 @@ input:disabled { background: var(--disabled); border-color: var(--rule); color: 
   .account-card + .account-card { border-left: 0; border-top: 2px solid var(--line); }
   .account-head { padding: 9px 12px; }
   .account-body { padding: 13px; }
-  .activity-strip { grid-template-columns: 72px minmax(0, 1fr); gap: 8px; }
+  .activity-strip { grid-template-columns: 1fr; gap: 5px; }
+  .call-payloads { grid-template-columns: 1fr; }
   .reference-layout { display: block; }
   .reference-sidebar { position: static; margin-bottom: 13px; }
   .reference-nav { display: flex; flex-wrap: wrap; padding: 6px 0; }

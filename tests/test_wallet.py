@@ -133,6 +133,45 @@ def test_a_refused_transfer_does_not_reserve_the_key(client):
     assert (balance(client, source), balance(client, destination)) == (0, 700)
 
 
+def test_opt_in_trace_reports_locks_and_distinguishes_commit_rollback_and_replay(client):
+    source, destination = account(client, 1000), account(client)
+    key = str(uuid4())
+    headers = {"Idempotency-Key": key, "X-Wallet-Trace": "1"}
+    locked = "Both account rows locked"
+    committed = "Transaction committed"
+
+    def events(response):
+        raw_trace = response.headers["X-Wallet-Trace"]
+        assert all(value not in raw_trace for value in (source, destination, key))
+        steps = json.loads(raw_trace)
+        timings = [step["elapsed_ms"] for step in steps]
+        assert 0 <= timings[0] <= timings[-1]
+        assert timings == sorted(timings)
+        assert steps[-1]["event"] == "Response ready"
+        return [step["event"] for step in steps]
+
+    success = transfer(client, source, destination, 700, headers=headers)
+    assert success.status_code == 200
+    recorded = events(success)
+    assert recorded.index("Requesting account row locks in ID order") < recorded.index(locked)
+    assert recorded.index(locked) < recorded.index("Debit and credit written")
+    assert recorded.index("Debit and credit written") < recorded.index(committed)
+
+    refusal = transfer(client, source, destination, 700, headers={"X-Wallet-Trace": "1"})
+    assert refusal.status_code == 409
+    recorded = events(refusal)
+    assert recorded.index(locked) < recorded.index("Transaction rolled back")
+    assert committed not in recorded
+
+    replay = transfer(client, source, destination, 700, headers=headers)
+    assert replay.json() == success.json()
+    recorded = events(replay)
+    assert "Replayed original response from idempotency record" in recorded
+    assert locked not in recorded
+    assert (balance(client, source), balance(client, destination)) == (300, 700)
+    assert "X-Wallet-Trace" not in client.get(f"/accounts/{source}/balance").headers
+
+
 @pytest.mark.parametrize("amount", [0, -1, True, 1.5, "700", 2**53])
 def test_amount_must_be_a_positive_safe_integer(client, amount):
     account_id = account(client)

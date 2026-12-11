@@ -12,6 +12,8 @@ from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from psycopg import OperationalError
 
+from app.tracing import TRACE_HEADER, RequestTrace
+
 logger = logging.getLogger("wallet")
 logger.setLevel(logging.INFO)
 logger.propagate = False
@@ -27,6 +29,8 @@ async def log_request(
 ) -> Response:
     request_id = str(uuid4())
     start = perf_counter()
+    trace = RequestTrace(start, enabled=request.headers.get(TRACE_HEADER) == "1")
+    request.state.trace = trace
     failure = {}
     try:
         response = await call_next(request)
@@ -50,6 +54,9 @@ async def log_request(
     # Use the route template so the log never includes account IDs from the URL.
     route = getattr(request.scope.get("route"), "path", None)
     response.headers["X-Request-ID"] = request_id
+    if trace.enabled:
+        trace.mark("Response ready")
+        response.headers[TRACE_HEADER] = trace.as_header()
     if request.url.path.startswith(("/accounts", "/transfers")):
         response.headers["Cache-Control"] = "no-store"
     level = logging.ERROR if response.status_code >= 500 else logging.INFO

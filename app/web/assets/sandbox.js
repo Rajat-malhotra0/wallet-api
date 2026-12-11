@@ -1,3 +1,5 @@
+import { request } from "./api.js";
+
 const wallets = ["asha", "dev"].map((slug) => {
   const card = document.querySelector(`[data-wallet="${slug}"]`);
   return {
@@ -11,11 +13,8 @@ const wallets = ["asha", "dev"].map((slug) => {
   };
 });
 
-const history = document.querySelector("#activity-list");
-const emptyHistory = document.querySelector("#activity-empty");
 const storageKey = "wallet-sandbox-accounts";
 const numberFormat = new Intl.NumberFormat("en-IN");
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
 let busy = false;
 
@@ -74,58 +73,13 @@ function showAccountReadiness() {
   for (const wallet of wallets) announce(wallet, message);
 }
 
-function record(action, detail, status, failed = false) {
-  const entry = document.createElement("li");
-  entry.className = "activity-entry";
-  entry.dataset.tone = failed ? "error" : "success";
-  const text = document.createElement("div");
-  const title = document.createElement("strong");
-  title.textContent = action;
-  const description = document.createElement("p");
-  description.textContent = detail;
-  text.append(title, description);
-  const meta = document.createElement("span");
-  meta.className = "activity-meta";
-  meta.textContent = status ? `HTTP ${status}` : timeFormat.format(new Date());
-  entry.append(text, meta);
-  history.prepend(entry);
-  if (history.children.length > 8) history.lastElementChild.remove();
-  emptyHistory.hidden = true;
-}
-
-async function request(path, { method = "GET", body, key } = {}) {
-  const headers = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (key) headers["Idempotency-Key"] = key;
-  let response;
-  try {
-    response = await fetch(path, {
-      method,
-      headers,
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
-    });
-  } catch {
-    throw new Error("The connection was interrupted. Read the balances to check the result.");
-  }
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    const message = data?.detail?.message
-      ?? (response.status === 422 ? "Check the amount and account details." : "The service could not complete this request.");
-    throw Object.assign(new Error(message), { status: response.status });
-  }
-  if (data === null) throw new Error("The service returned an unreadable response.");
-  return { data, status: response.status };
-}
-
-async function run(wallet, action, work) {
+async function run(wallet, work) {
   if (busy) return;
   busy = true;
   render();
   try {
     await work();
   } catch (error) {
-    record(action, error.message, error.status, true);
     announce(wallet, error.message, "error");
   } finally {
     busy = false;
@@ -145,9 +99,8 @@ function rememberAccounts() {
 
 async function readBalance(wallet) {
   try {
-    const response = await request(`/accounts/${wallet.id}/balance`);
-    wallet.balance = response.data.balance_paise;
-    return response;
+    const balance = await request(`/accounts/${wallet.id}/balance`);
+    wallet.balance = balance.balance_paise;
   } catch (error) {
     if (error.status === 404) {
       wallet.id = null;
@@ -161,15 +114,14 @@ async function readBalance(wallet) {
 
 async function createOrRead(wallet) {
   if (wallet.id) {
-    const response = await readBalance(wallet);
-    record(`Read ${wallet.name}'s balance`, rupees(wallet.balance), response.status);
+    await readBalance(wallet);
+    announce(wallet, `Balance read: ${rupees(wallet.balance)}.`, "success");
     return;
   }
-  const response = await request("/accounts/create", { method: "POST" });
-  wallet.id = response.data.id;
-  wallet.balance = response.data.balance_paise;
+  const account = await request("/accounts/create", { method: "POST" });
+  wallet.id = account.id;
+  wallet.balance = account.balance_paise;
   rememberAccounts();
-  record(`${wallet.name}'s account created`, "Starting balance is ₹0.00.", response.status);
   showAccountReadiness();
 }
 
@@ -180,14 +132,14 @@ async function deposit(wallet, input) {
     : crypto.randomUUID();
   // Reuse the deposit key if a failed connection leaves the outcome unknown.
   wallet.pendingDeposit = { amount, key };
-  const response = await request(`/accounts/${wallet.id}/deposits`, {
+  const balance = await request(`/accounts/${wallet.id}/deposits`, {
     method: "POST",
     body: { amount_paise: amount },
     key,
   });
   wallet.pendingDeposit = null;
-  wallet.balance = response.data.balance_paise;
-  record(`Deposited to ${wallet.name}`, `${rupees(amount)} added to the account.`, response.status);
+  wallet.balance = balance.balance_paise;
+  announce(wallet, `${rupees(amount)} added to the account.`, "success");
 }
 
 function transferCommand(source, amount) {
@@ -202,44 +154,41 @@ function transferCommand(source, amount) {
 
 async function sendTransfer(command, replay = false) {
   const { source, target, key, body } = command;
-  const { data, status } = await request("/transfers", { method: "POST", body, key });
-  const detail = `${source.name} → ${target.name} · ${rupees(body.amount_paise)}`;
+  const data = await request("/transfers", { method: "POST", body, key });
   if (replay) {
     // A replay returns the original receipt. Read current balances separately.
     await Promise.all([readBalance(source), readBalance(target)]);
-    record("Transfer replayed", detail, status);
     announce(source, "Retry completed. Current balances were refreshed.", "success");
     return;
   }
   source.balance = data.from_balance_paise;
   target.balance = data.to_balance_paise;
-  record("Transfer completed", detail, status);
   announce(source, `${rupees(body.amount_paise)} sent to ${target.name}.`, "success");
   announce(target, `${rupees(body.amount_paise)} received from ${source.name}.`, "success");
 }
 
 for (const wallet of wallets) {
   wallet.card.querySelector("[data-account-action]").addEventListener("click", () => {
-    run(wallet, `${wallet.name}'s account`, () => createOrRead(wallet));
+    run(wallet, () => createOrRead(wallet));
   });
   const depositForm = wallet.card.querySelector("[data-deposit]");
   depositForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    run(wallet, `Deposit to ${wallet.name}`, () => deposit(wallet, depositForm.elements.amount));
+    run(wallet, () => deposit(wallet, depositForm.elements.amount));
   });
   const transferForm = wallet.card.querySelector("[data-transfer]");
   transferForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    run(wallet, "Transfer", async () => {
+    run(wallet, async () => {
       wallet.lastTransfer = transferCommand(wallet, amountFrom(transferForm.elements.amount));
       await sendTransfer(wallet.lastTransfer);
     });
   });
   wallet.card.querySelector("[data-overdraw]").addEventListener("click", () => {
-    run(wallet, "Overdraw check", () => sendTransfer(transferCommand(wallet, wallet.balance + 1)));
+    run(wallet, () => sendTransfer(transferCommand(wallet, wallet.balance + 1)));
   });
   wallet.card.querySelector("[data-replay]").addEventListener("click", () => {
-    run(wallet, "Transfer retry", () => sendTransfer(wallet.lastTransfer, true));
+    run(wallet, () => sendTransfer(wallet.lastTransfer, true));
   });
 }
 
@@ -259,7 +208,6 @@ if (existingAccounts.length) {
   restored.forEach((result, index) => {
     if (result.status !== "rejected") return;
     const wallet = existingAccounts[index];
-    record(`Read ${wallet.name}'s balance`, result.reason.message, result.reason.status, true);
     announce(wallet, result.reason.message, "error");
   });
   busy = false;

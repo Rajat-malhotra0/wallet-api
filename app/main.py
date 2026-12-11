@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app import wallet
 from app.observability import error_response, log_request
 from app.schemas import Account, DepositRequest, TransferRequest, TransferResult
+from app.tracing import RequestTrace
 from app.web import install_pages
 
 app = FastAPI(
@@ -55,27 +56,36 @@ def health() -> dict:
 # The original URL still serves clients that used the first release.
 @app.post("/accounts", status_code=201, response_model=Account, include_in_schema=False)
 @app.post("/accounts/create", status_code=201, response_model=Account, tags=["wallet"])
-def create_account() -> dict:
-    with wallet.connect() as db:
-        return wallet.create_account(db)
+def create_account(request: Request) -> dict:
+    trace: RequestTrace = request.state.trace
+    with wallet.write_transaction(trace) as db:
+        result = wallet.create_account(db)
+        trace.mark("Account created with zero balance")
+    return result
 
 
 @app.get("/accounts/{account_id}/balance", response_model=Account, tags=["wallet"])
-def read_balance(account_id: UUID) -> dict:
+def read_balance(account_id: UUID, request: Request) -> dict:
+    trace: RequestTrace = request.state.trace
     with wallet.connect() as db:
-        return wallet.read_balance(db, account_id)
+        trace.mark("Database connected")
+        result = wallet.read_balance(db, account_id)
+        trace.mark("Balance read")
+    return result
 
 
 @app.post("/accounts/{account_id}/deposits", response_model=Account, tags=["wallet"])
 def deposit(
     account_id: UUID, body: DepositRequest, request: Request, idempotency_key: IdempotencyKey = None
 ) -> dict:
-    with wallet.connect() as db:
+    trace: RequestTrace = request.state.trace
+    with wallet.write_transaction(trace) as db:
         result, replayed = wallet.apply_once(
             db,
             idempotency_key,
             {"operation": "deposit", "account_id": str(account_id), **body.model_dump()},
-            lambda: wallet.deposit(db, account_id, body.amount_paise),
+            lambda: wallet.deposit(db, account_id, body.amount_paise, trace),
+            trace,
         )
     request.state.idempotency_replayed = replayed if idempotency_key is not None else None
     return result
@@ -85,14 +95,16 @@ def deposit(
 def transfer(
     body: TransferRequest, request: Request, idempotency_key: IdempotencyKey = None
 ) -> dict:
-    with wallet.connect() as db:
+    trace: RequestTrace = request.state.trace
+    with wallet.write_transaction(trace) as db:
         result, replayed = wallet.apply_once(
             db,
             idempotency_key,
             {"operation": "transfer", **body.model_dump(mode="json")},
             lambda: wallet.transfer(
-                db, body.from_account_id, body.to_account_id, body.amount_paise
+                db, body.from_account_id, body.to_account_id, body.amount_paise, trace
             ),
+            trace,
         )
     request.state.idempotency_replayed = replayed if idempotency_key is not None else None
     return result
