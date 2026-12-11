@@ -4,18 +4,21 @@ from uuid import UUID
 from fastapi import FastAPI, Header, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse
 
 from app import wallet
 from app.observability import error_response, log_request
 from app.schemas import Account, DepositRequest, TransferRequest, TransferResult
+from app.web import install_pages
 
 app = FastAPI(
     title="Wallet API",
     description="Demo wallet for integer paise. Use synthetic accounts and values.",
+    docs_url="/docs/interactive",
 )
 
 app.middleware("http")(log_request)
+install_pages(app)
 
 
 @app.exception_handler(wallet.WalletError)
@@ -42,11 +45,6 @@ IdempotencyKey = Annotated[
 ]
 
 
-@app.get("/", include_in_schema=False)
-def docs_redirect() -> RedirectResponse:
-    return RedirectResponse("/docs")
-
-
 @app.get("/healthz", tags=["service"])
 def health() -> dict:
     with wallet.connect() as db:
@@ -54,7 +52,9 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-@app.post("/accounts", status_code=201, response_model=Account, tags=["wallet"])
+# The original URL still serves clients that used the first release.
+@app.post("/accounts", status_code=201, response_model=Account, include_in_schema=False)
+@app.post("/accounts/create", status_code=201, response_model=Account, tags=["wallet"])
 def create_account() -> dict:
     with wallet.connect() as db:
         return wallet.create_account(db)

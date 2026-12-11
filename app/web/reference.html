@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wallet API Reference</title>
+  <link rel="icon" href="data:,">
+  <script src="/assets/theme.js"></script>
+  <link rel="stylesheet" href="/assets/wallet.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="frame header-row">
+      <a class="wordmark" href="/"><span class="brand-icon" aria-hidden="true"></span>Wallet</a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="/">Sandbox</a>
+        <a href="/docs" aria-current="page">API reference</a>
+      </nav>
+      <div class="theme-switch" role="group" aria-label="Color theme">
+        <button type="button" data-theme-choice="light" aria-pressed="true">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="frame main-stack">
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>Wallet API reference<span>.</span></h1>
+        <p>Send and receive JSON. Amounts and balances use whole-number paise.</p>
+      </div>
+      <a class="button button-hero" href="/docs/interactive">Interactive docs <span aria-hidden="true">↗</span></a>
+    </section>
+
+    <div class="reference-layout">
+      <aside class="reference-sidebar">
+        <nav class="reference-nav" aria-label="Reference sections">
+          <h2>Endpoints</h2>
+          <a href="#create">Create account</a>
+          <a href="#deposit">Deposit funds</a>
+          <a href="#transfer">Transfer funds</a>
+          <a href="#balance">Read balance</a>
+          <h2>Behavior</h2>
+          <a href="#retries">Retries and errors</a>
+          <a href="/openapi.json">OpenAPI JSON <span aria-hidden="true">↗</span></a>
+        </nav>
+      </aside>
+
+      <div class="endpoint-stack">
+        <article id="create" class="panel endpoint" aria-labelledby="create-title">
+          <div class="endpoint-route"><span class="method">POST</span><code>/accounts/create</code></div>
+          <h2 id="create-title">Create an account</h2>
+          <p>Returns a new account ID and a starting balance of 0 paise. Send an empty request body.</p>
+          <div class="example">
+            <p>Example response <span>201 Created</span></p>
+            <pre><code>{
+  "id": "2c238b47-4301-42d8-9c55-55c64e552914",
+  "balance_paise": 0
+}</code></pre>
+          </div>
+        </article>
+
+        <article id="deposit" class="panel endpoint" aria-labelledby="deposit-title">
+          <div class="endpoint-route"><span class="method">POST</span><code>/accounts/{account_id}/deposits</code></div>
+          <h2 id="deposit-title">Deposit funds</h2>
+          <p>Adds a positive amount to the specified account and returns its updated balance.</p>
+          <div class="example">
+            <p>Example request</p>
+            <pre><code>{ "amount_paise": 1000 }</code></pre>
+          </div>
+          <div class="example">
+            <p>Example response <span>200 OK</span></p>
+            <pre><code>{
+  "id": "2c238b47-4301-42d8-9c55-55c64e552914",
+  "balance_paise": 1000
+}</code></pre>
+          </div>
+        </article>
+
+        <article id="transfer" class="panel endpoint" aria-labelledby="transfer-title">
+          <div class="endpoint-route"><span class="method">POST</span><code>/transfers</code></div>
+          <h2 id="transfer-title">Transfer funds</h2>
+          <p>Moves money between two different accounts in one transaction. Insufficient funds returns <code>409</code> and leaves both balances intact.</p>
+          <div class="example">
+            <p>Example request</p>
+            <pre><code>{
+  "from_account_id": "2c238b47-4301-42d8-9c55-55c64e552914",
+  "to_account_id": "617c7390-2156-4c18-b0ed-a16cafb41125",
+  "amount_paise": 700
+}</code></pre>
+          </div>
+          <div class="example">
+            <p>Example response <span>200 OK</span></p>
+            <pre><code>{
+  "from_account_id": "2c238b47-4301-42d8-9c55-55c64e552914",
+  "to_account_id": "617c7390-2156-4c18-b0ed-a16cafb41125",
+  "amount_paise": 700,
+  "from_balance_paise": 300,
+  "to_balance_paise": 700
+}</code></pre>
+          </div>
+        </article>
+
+        <article id="balance" class="panel endpoint" aria-labelledby="balance-title">
+          <div class="endpoint-route"><span class="method method-get">GET</span><code>/accounts/{account_id}/balance</code></div>
+          <h2 id="balance-title">Read a balance</h2>
+          <p>Returns the specified account and its current balance in paise.</p>
+          <div class="example">
+            <p>Example response <span>200 OK</span></p>
+            <pre><code>{
+  "id": "2c238b47-4301-42d8-9c55-55c64e552914",
+  "balance_paise": 300
+}</code></pre>
+          </div>
+        </article>
+
+        <article id="retries" class="panel endpoint" aria-labelledby="retries-title">
+          <h2 id="retries-title">Retries and errors</h2>
+          <p>Send an <code>Idempotency-Key</code> header on a deposit or transfer. Use the same key and inputs to replay a successful response. A refused write leaves its key available for a retry.</p>
+          <dl class="status-list">
+            <div><dt>404</dt><dd>The account is missing.</dd></div>
+            <div><dt>409</dt><dd>Insufficient funds, a balance limit, or a key previously used for a different request.</dd></div>
+            <div><dt>422</dt><dd>Invalid input or a transfer to the same account.</dd></div>
+          </dl>
+          <p>Use the <code>X-Request-ID</code> response header to trace a request.</p>
+        </article>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

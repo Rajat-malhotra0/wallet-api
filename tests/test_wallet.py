@@ -18,7 +18,7 @@ def client():
 
 
 def account(client, initial=0):
-    response = client.post("/accounts")
+    response = client.post("/accounts/create")
     assert response.status_code == 201
     account_id = response.json()["id"]
     assert response.json()["balance_paise"] == 0

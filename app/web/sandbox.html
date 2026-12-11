@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wallet Sandbox</title>
+  <link rel="icon" href="data:,">
+  <script src="/assets/theme.js"></script>
+  <link rel="stylesheet" href="/assets/wallet.css">
+  <script src="/assets/sandbox.js" type="module"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="frame header-row">
+      <a class="wordmark" href="/"><span class="brand-icon" aria-hidden="true"></span>Wallet</a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="/" aria-current="page">Sandbox</a>
+        <a href="/docs">API reference</a>
+      </nav>
+      <div class="theme-switch" role="group" aria-label="Color theme">
+        <button type="button" data-theme-choice="light" aria-pressed="true">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="frame main-stack">
+    <section class="hero">
+      <div>
+        <h1>Wallet sandbox<span>.</span></h1>
+        <p>Create two accounts, add test funds, and send money in either direction.</p>
+      </div>
+      <span class="hero-tag">Test funds only</span>
+    </section>
+
+    <div class="account-grid" aria-label="Demo accounts">
+      <section class="account-card" data-wallet="asha" aria-labelledby="asha-name">
+        <header class="account-head">
+          <span class="avatar" aria-hidden="true">A</span>
+          <h2 id="asha-name" data-account-name>Asha</h2>
+          <button type="button" class="button account-action" data-account-action aria-label="Create Asha's account">Create account</button>
+        </header>
+        <div class="account-body">
+          <div class="balance">
+            <span class="field-label">Available balance</span>
+            <strong data-balance>—</strong>
+            <div class="balance-meta">
+              <span data-paise>Account pending</span>
+              <code data-account-id></code>
+            </div>
+          </div>
+          <form class="wallet-form" data-deposit>
+            <label for="asha-deposit">Deposit <span>paise</span></label>
+            <div class="field-row">
+              <input id="asha-deposit" name="amount" inputmode="numeric" pattern="[0-9]+" value="1000" maxlength="16" required disabled>
+              <button type="submit" class="button" aria-label="Deposit to Asha" disabled>Add funds</button>
+            </div>
+          </form>
+          <form class="wallet-form" data-transfer>
+            <label for="asha-transfer">Transfer to Dev <span>paise</span></label>
+            <div class="field-row">
+              <input id="asha-transfer" name="amount" inputmode="numeric" pattern="[0-9]+" value="700" maxlength="16" required disabled>
+              <button type="submit" class="button button-send" aria-label="Send from Asha to Dev" disabled>Send <span aria-hidden="true">→</span></button>
+            </div>
+          </form>
+          <div class="wallet-shortcuts">
+            <button type="button" class="text-button" data-overdraw aria-label="Try overdraw from Asha" disabled>Try overdraw</button>
+            <button type="button" class="text-button" data-replay aria-label="Replay Asha's last transfer" disabled>Replay last transfer</button>
+          </div>
+          <p class="wallet-note" data-note role="status">Create both accounts to transfer.</p>
+        </div>
+      </section>
+
+      <section class="account-card" data-wallet="dev" aria-labelledby="dev-name">
+        <header class="account-head">
+          <span class="avatar" aria-hidden="true">D</span>
+          <h2 id="dev-name" data-account-name>Dev</h2>
+          <button type="button" class="button account-action" data-account-action aria-label="Create Dev's account">Create account</button>
+        </header>
+        <div class="account-body">
+          <div class="balance">
+            <span class="field-label">Available balance</span>
+            <strong data-balance>—</strong>
+            <div class="balance-meta">
+              <span data-paise>Account pending</span>
+              <code data-account-id></code>
+            </div>
+          </div>
+          <form class="wallet-form" data-deposit>
+            <label for="dev-deposit">Deposit <span>paise</span></label>
+            <div class="field-row">
+              <input id="dev-deposit" name="amount" inputmode="numeric" pattern="[0-9]+" value="1000" maxlength="16" required disabled>
+              <button type="submit" class="button" aria-label="Deposit to Dev" disabled>Add funds</button>
+            </div>
+          </form>
+          <form class="wallet-form" data-transfer>
+            <label for="dev-transfer">Transfer to Asha <span>paise</span></label>
+            <div class="field-row">
+              <input id="dev-transfer" name="amount" inputmode="numeric" pattern="[0-9]+" value="300" maxlength="16" required disabled>
+              <button type="submit" class="button button-send" aria-label="Send from Dev to Asha" disabled><span aria-hidden="true">←</span> Send</button>
+            </div>
+          </form>
+          <div class="wallet-shortcuts">
+            <button type="button" class="text-button" data-overdraw aria-label="Try overdraw from Dev" disabled>Try overdraw</button>
+            <button type="button" class="text-button" data-replay aria-label="Replay Dev's last transfer" disabled>Replay last transfer</button>
+          </div>
+          <p class="wallet-note" data-note role="status">Create both accounts to transfer.</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="activity-strip" aria-labelledby="activity-title">
+      <h2 id="activity-title">Activity</h2>
+      <p class="activity-empty" id="activity-empty">Your latest requests will appear here.</p>
+      <ol class="activity-list" id="activity-list" aria-live="polite" aria-relevant="additions"></ol>
+    </section>
+  </main>
+</body>
+</html>

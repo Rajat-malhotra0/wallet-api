@@ -1,8 +1,8 @@
 # Wallet API
 
-[Live API docs](https://paise-wallet-api-rajat.vercel.app/docs)
+[Live sandbox](https://paise-wallet-api-rajat.vercel.app/) · [API reference](https://paise-wallet-api-rajat.vercel.app/docs)
 
-`docker compose up --build` starts FastAPI and PostgreSQL. Open [interactive API docs](http://localhost:8000/docs). Run the tests with `docker compose run --rm api pytest -q`.
+`docker compose up --build` starts FastAPI and PostgreSQL. Open the [sandbox](http://localhost:8000/) or [API reference](http://localhost:8000/docs). Run the tests with `docker compose run --rm api pytest -q`.
 
 The `app/` package contains routes, request and response schemas, wallet operations, and logging. The SQL schema is in `db/`, and the integration tests are in `tests/`.
 
